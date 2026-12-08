@@ -1,3 +1,15 @@
+> Actualización del cliente móvil, 20 de noviembre de 2026: la pantalla de promoción
+> abre directamente `https://buy.stripe.com/4gMfZi7tJfdm22WcGG5sA02`, sin consultar
+> `/promotions/pricing` ni crear una sesión mediante `/promotions/checkout`.
+> Envía `client_reference_id=tpv_article_<articleId>_user_<userId>` para conciliación.
+> Esta referencia no es autorización ni prueba de pago. El receptor de webhooks
+> debe validar la firma de Stripe, el Payment Link esperado, el importe/moneda,
+> el pago confirmado y la propiedad del artículo; debe evitar procesar dos veces
+> la misma sesión. No se ha desplegado ni verificado ese cambio del servidor en
+> esta revisión. Las instrucciones de Checkout siguientes describen el servicio
+> anterior; no acreditan que los nuevos pagos alimenten la cola de aprobación.
+> Documentación: https://docs.stripe.com/payment-links/url-parameters
+
 # Servicio independiente de podcasts
 
 Este servicio guarda los episodios y archivos de audio de la app, sin modificar la

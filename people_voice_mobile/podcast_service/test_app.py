@@ -31,6 +31,36 @@ class PodcastServiceTests(unittest.TestCase):
         service.DATA_DIR = self.old_dir
         self.directory.cleanup()
 
+    def test_manual_promotion_request_notifies_before_payment_and_requires_verification(self):
+        async def auth(_, require_admin=False):
+            return (99 if require_admin else 7), 'Customer', 'token'
+        async def owned(article_id, token):
+            return 'My article', None
+        async def published(article_id):
+            return {'id': article_id, 'published': True, 'author': {'id': 7}}
+        with patch.object(service, 'authenticate', auth), patch.object(service, 'related_article', owned), patch.object(service, 'public_article', published):
+            body = {'article_id': 42, 'operation_id': 'a' * 32}
+            created = self.client.post('/promotions/requests', json=body)
+            self.assertEqual(created.status_code, 201)
+            row = created.json()['data']
+            self.assertEqual(row['status'], 'pending')
+            self.assertEqual(row['payment_status'], 'unverified')
+            duplicate = self.client.post('/promotions/requests', json={**body, 'operation_id': 'b' * 32})
+            self.assertEqual(duplicate.json()['data']['id'], row['id'])
+            self.assertEqual(len(self.client.get('/promotions/admin/pending').json()['data']), 1)
+            alerts = self.client.get('/promotions/admin/notifications').json()['data']
+            self.assertEqual(len(alerts), 1)
+            self.assertIn('wants to promote', alerts[0]['message'])
+            self.assertEqual(self.client.get('/promotions/featured').json()['data'], [])
+            url = '/promotions/admin/%s/decision' % row['id']
+            decision = {'decision': 'approve', 'version': row['version']}
+            self.assertEqual(self.client.post(url, json=decision).status_code, 409)
+            approved = self.client.post(url, json={**decision, 'payment_verified': True})
+            self.assertEqual(approved.status_code, 200)
+            self.assertEqual(approved.json()['data']['status'], 'approved')
+            self.assertEqual(len(self.client.get('/promotions/featured').json()['data']), 1)
+            self.assertEqual(self.client.post(url, json={**decision, 'payment_verified': True}).status_code, 409)
+
     def test_public_feed_and_authenticated_upload(self):
         self.assertEqual(self.client.get('/episodes').json()['data'], [])
         denied = self.client.post('/episodes', data={'title': 'News audio'}, files={

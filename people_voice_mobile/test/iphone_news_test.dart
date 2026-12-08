@@ -123,7 +123,7 @@ void main() {
         );
       } else {
         expect(find.text('A promoted community story'), findsOneWidget);
-        expect(find.text('THE PEOPLE VOICE · SPONSORED'), findsOneWidget);
+        expect(find.text('Sponsored · 7 days'), findsOneWidget);
       }
       await tester.ensureVisible(find.text('Promote your article'));
       await tester.pumpAndSettle();

@@ -516,25 +516,42 @@ class Repository {
   }
 
   Future<FeedResult> feed(String path) async {
+    final cacheKey = path == '/posts/featured' && promotions != null
+        ? 'app-approved-promotions'
+        : path;
     try {
-      var result = await api.request(path);
+      Json result;
       String? promotionWarning;
       if (path == '/posts/featured' && promotions != null) {
-        try {
-          final appPosts = await promotions!.featured();
-          final seen = <int>{};
-          final merged = <Json>[];
-          for (final post in [
-            ...List<Json>.from(result['data'] as List),
-            ...appPosts,
-          ]) {
-            if (seen.add(post['id'] as int)) merged.add(post);
-          }
-          result = {...result, 'data': merged};
-        } catch (_) {
-          promotionWarning =
-              'App promotions could not be refreshed. Pull down to try again.';
-        }
+        final rows = <int, Json>{};
+        var successes = 0;
+        await Future.wait([
+          (() async {
+            try {
+              final web = await api.request(path);
+              for (final post in List<Json>.from(web['data'] as List)) {
+                rows[post['id'] as int] = post;
+              }
+              successes++;
+            } catch (_) {
+              promotionWarning = 'Website promotions could not refresh.';
+            }
+          })(),
+          (() async {
+            try {
+              for (final post in await promotions!.featured()) {
+                rows[post['id'] as int] = post;
+              }
+              successes++;
+            } catch (_) {
+              promotionWarning = 'App promotions could not refresh.';
+            }
+          })(),
+        ]);
+        if (successes == 0) throw ApiFailure('Could not load promotions.');
+        result = {'data': rows.values.toList()};
+      } else {
+        result = await api.request(path);
       }
       if (result['data'] is! List) {
         throw ApiFailure(
@@ -555,7 +572,7 @@ class Repository {
           'The server returned an invalid article list. Please try again.',
         );
       }
-      await store.cache(path, result);
+      await store.cache(cacheKey, result);
       if (isArticleList) {
         final posts = List<Json>.from(result['data'] as List);
         for (final post in posts) {
@@ -568,7 +585,7 @@ class Repository {
       }
       return FeedResult(result, warning: promotionWarning);
     } on ApiFailure catch (e) {
-      final cached = await store.cached(path);
+      final cached = await store.cached(cacheKey);
       if (cached == null) rethrow;
       if (cached['data'] is List) {
         for (final item in cached['data'] as List) {

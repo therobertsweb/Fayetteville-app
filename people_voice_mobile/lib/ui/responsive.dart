@@ -108,7 +108,7 @@ class _RenderArticleRows extends RenderBox
       data.offset = Offset.zero;
       if (child.size.height > 0) {
         if (column == columns) {
-          top += rowHeight;
+          top += rowHeight + 16;
           rowHeight = 0;
           column = 0;
         }

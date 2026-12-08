@@ -104,7 +104,7 @@ void main() {
       find.byKey(const ValueKey('category-102')),
     );
     expect(mobileFirst.left, mobileSecond.left);
-    expect(mobileSecond.top, mobileFirst.bottom);
+    expect(mobileSecond.top - mobileFirst.bottom, 16);
     expect(mobileFirst.width, greaterThan(340));
     expect(tester.takeException(), isNull);
 

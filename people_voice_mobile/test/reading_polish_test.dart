@@ -126,6 +126,27 @@ void main() {
     },
   );
 
+  testWidgets('mobile promotions rotate automatically and allow swiping', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(app(Scaffold(body: SingleChildScrollView(
+      child: PromotionalFeatured(repository: repository,
+        data: Future.value(FeedResult({'data': List.generate(3,
+          (i) => _story(i + 1, 'Mobile promotion ${i + 1}'))}))),
+    ))));
+    await tester.pumpAndSettle();
+    expect(find.text('1 / 3'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(find.text('2 / 3'), findsOneWidget);
+    await tester.drag(find.byType(PageView), const Offset(-320, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('3 / 3'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('desktop shows every paid placement when more than three exist', (
     tester,
   ) async {

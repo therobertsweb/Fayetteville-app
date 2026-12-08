@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../data/api.dart';
@@ -8,6 +9,7 @@ import '../data/publisher.dart';
 import '../data/promotions.dart';
 import '../data/repository.dart';
 import 'article_editor.dart';
+import 'article_link.dart';
 import 'drafts.dart';
 import 'home.dart' show Notice, message;
 import 'reader.dart';
@@ -104,174 +106,191 @@ class _MyArticlesPageState extends State<MyArticlesPage> {
     data = load();
   });
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Padding(
-        padding: const EdgeInsets.all(12),
-        child: SegmentedButton<bool>(
-          segments: const [
-            ButtonSegment(value: false, label: Text('Device drafts')),
-            ButtonSegment(value: true, label: Text('My server articles')),
-          ],
-          selected: {submitted},
-          onSelectionChanged: (v) => setState(() {
-            submitted = v.first;
-            data = load();
-          }),
-        ),
-      ),
-      Expanded(
-        child: !submitted
-            ? DraftsPage(repository: widget.repository, session: widget.session)
-            : FutureBuilder<List<Json>>(
-                key: ValueKey(loadedOwner),
-                future: data,
-                builder: (context, snapshot) => ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    Text(
-                      'My articles',
-                      style: Theme.of(context).textTheme.headlineMedium,
-                    ),
-                    TextButton.icon(
-                      onPressed: refresh,
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Refresh'),
-                    ),
-                    if (widget.session.expired)
-                      const Notice(
-                        'Sign in to see your articles on all devices.',
-                      ),
-                    if (snapshot.connectionState != ConnectionState.done)
-                      const LinearProgressIndicator(),
-                    if (snapshot.hasError)
-                      Notice('Could not load your articles. ${snapshot.error}'),
-                    if (snapshot.hasData &&
-                        snapshot.data!.isEmpty &&
-                        !widget.session.expired)
-                      const Notice(
-                        'No server articles yet. Your device drafts are in the first tab.',
-                      ),
-                    for (final post in snapshot.data ?? <Json>[])
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '${post['title']}',
-                                style: Theme.of(context).textTheme.titleLarge,
-                              ),
-                              Text(
-                                '${post['status']} · Reads: ${post['views']} · Comments: ${post['comment_count']}',
-                              ),
-                              if (post['featured_until'] != null &&
-                                  (post['promotion_status'] == 'approved' ||
-                                      post['promotion_status'] == null))
-                                Text(
-                                  'Sponsored placement through ${post['featured_until']}',
-                                ),
-                              if (post['promotion_status'] == 'pending')
-                                const Text(
-                                  'Payment confirmed · awaiting editorial approval',
-                                ),
-                              if (post['promotion_status'] == 'rejected')
-                                const Text(
-                                  'Promotion declined · contact the newsroom about your payment',
-                                ),
-                              if (post['app_promotion_status'] == 'pending')
-                                const Text(
-                                  'Payment confirmed · administrators have been notified',
-                                ),
-                              if (post['app_promotion_status'] == 'approved')
-                                Text(
-                                  'App promotion active through ${post['app_promotion_ends_at']}',
-                                ),
-                              if (post['app_promotion_status'] == 'rejected')
-                                const Text(
-                                  'Paid promotion declined · contact the newsroom about your payment',
-                                ),
-                              Wrap(
-                                spacing: 8,
+  Widget build(BuildContext context) => Material(
+    color: Theme.of(context).scaffoldBackgroundColor,
+    child: SafeArea(
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: false, label: Text('Device drafts')),
+                ButtonSegment(value: true, label: Text('My server articles')),
+              ],
+              selected: {submitted},
+              onSelectionChanged: (v) => setState(() {
+                submitted = v.first;
+                data = load();
+              }),
+            ),
+          ),
+          Expanded(
+            child: !submitted
+                ? DraftsPage(
+                    repository: widget.repository,
+                    session: widget.session,
+                  )
+                : FutureBuilder<List<Json>>(
+                    key: ValueKey(loadedOwner),
+                    future: data,
+                    builder: (context, snapshot) => ListView(
+                      padding: const EdgeInsets.all(16),
+                      children: [
+                        Text(
+                          'My articles',
+                          style: Theme.of(context).textTheme.headlineMedium,
+                        ),
+                        TextButton.icon(
+                          onPressed: refresh,
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('Refresh'),
+                        ),
+                        if (widget.session.expired)
+                          const Notice(
+                            'Sign in to see your articles on all devices.',
+                          ),
+                        if (snapshot.connectionState != ConnectionState.done)
+                          const LinearProgressIndicator(),
+                        if (snapshot.hasError)
+                          Notice(
+                            'Could not load your articles. ${snapshot.error}',
+                          ),
+                        if (snapshot.hasData &&
+                            snapshot.data!.isEmpty &&
+                            !widget.session.expired)
+                          const Notice(
+                            'No server articles yet. Your device drafts are in the first tab.',
+                          ),
+                        for (final post in snapshot.data ?? <Json>[])
+                          Card(
+                            child: Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  if (post['status'] == 'draft')
-                                    TextButton(
-                                      onPressed: () async {
-                                        try {
-                                          await widget.repository.api.request(
-                                            '/me/posts/${post['id']}/review',
-                                            body: {},
-                                            token: widget.session.token,
-                                          );
-                                          if (mounted) refresh();
-                                        } catch (e) {
-                                          if (context.mounted) {
-                                            message(context, e);
-                                          }
-                                        }
-                                      },
-                                      child: const Text(
-                                        'Request newsroom review',
-                                      ),
+                                  Text(
+                                    '${post['title']}',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleLarge,
+                                  ),
+                                  Text(
+                                    '${post['status']} · Reads: ${post['views']} · Comments: ${post['comment_count']}',
+                                  ),
+                                  if (post['featured_until'] != null &&
+                                      (post['promotion_status'] == 'approved' ||
+                                          post['promotion_status'] == null))
+                                    Text(
+                                      'Sponsored placement through ${post['featured_until']}',
                                     ),
-                                  if (post['published'] == true)
-                                    TextButton(
-                                      onPressed: () => Navigator.push(
-                                        context,
-                                        MaterialPageRoute<void>(
-                                          builder: (_) => ReaderPage(
-                                            repository: widget.repository,
-                                            id: post['id'],
-                                            title: post['title'],
+                                  if (post['promotion_status'] == 'pending')
+                                    const Text(
+                                      'Under review · awaiting editorial approval',
+                                    ),
+                                  if (post['promotion_status'] == 'rejected')
+                                    const Text(
+                                      'Promotion declined · contact the newsroom about your payment',
+                                    ),
+                                  if (post['app_promotion_status'] == 'pending')
+                                    const Text(
+                                      'Under review · awaiting article and payment verification',
+                                    ),
+                                  if (post['app_promotion_status'] ==
+                                      'approved')
+                                    Text(
+                                      'App promotion active through ${post['app_promotion_ends_at']}',
+                                    ),
+                                  if (post['app_promotion_status'] ==
+                                      'rejected')
+                                    const Text(
+                                      'Paid promotion declined · contact the newsroom about your payment',
+                                    ),
+                                  Wrap(
+                                    spacing: 8,
+                                    children: [
+                                      if (post['status'] == 'draft')
+                                        TextButton(
+                                          onPressed: () async {
+                                            try {
+                                              await widget.repository.api.request(
+                                                '/me/posts/${post['id']}/review',
+                                                body: {},
+                                                token: widget.session.token,
+                                              );
+                                              if (mounted) refresh();
+                                            } catch (e) {
+                                              if (context.mounted) {
+                                                message(context, e);
+                                              }
+                                            }
+                                          },
+                                          child: const Text(
+                                            'Request newsroom review',
                                           ),
                                         ),
-                                      ),
-                                      child: const Text('Read'),
-                                    ),
-                                  if (post['can_edit'] == true)
-                                    TextButton(
-                                      onPressed: () async {
-                                        await Navigator.push(
-                                          context,
-                                          MaterialPageRoute<void>(
-                                            builder: (_) => OwnArticleEditor(
-                                              repository: widget.repository,
-                                              post: post,
+                                      if (post['published'] == true)
+                                        TextButton(
+                                          onPressed: () => Navigator.push(
+                                            context,
+                                            MaterialPageRoute<void>(
+                                              builder: (_) => ReaderPage(
+                                                repository: widget.repository,
+                                                id: post['id'],
+                                                title: post['title'],
+                                              ),
                                             ),
                                           ),
-                                        );
-                                        if (mounted) refresh();
-                                      },
-                                      child: const Text('Edit'),
-                                    ),
-                                  if (post['published'] == true)
-                                    OutlinedButton(
-                                      onPressed: () async {
-                                        await Navigator.push(
-                                          context,
-                                          MaterialPageRoute<void>(
-                                            builder: (_) => PromotionPage(
-                                              repository: widget.repository,
-                                              post: post,
-                                            ),
-                                          ),
-                                        );
-                                        if (mounted) refresh();
-                                      },
-                                      child: const Text('Promote article'),
-                                    ),
+                                          child: const Text('Read'),
+                                        ),
+                                      if (post['can_edit'] == true)
+                                        TextButton(
+                                          onPressed: () async {
+                                            await Navigator.push(
+                                              context,
+                                              MaterialPageRoute<void>(
+                                                builder: (_) =>
+                                                    OwnArticleEditor(
+                                                      repository:
+                                                          widget.repository,
+                                                      post: post,
+                                                    ),
+                                              ),
+                                            );
+                                            if (mounted) refresh();
+                                          },
+                                          child: const Text('Edit'),
+                                        ),
+                                      if (post['published'] == true)
+                                        OutlinedButton(
+                                          onPressed: () async {
+                                            await Navigator.push(
+                                              context,
+                                              MaterialPageRoute<void>(
+                                                builder: (_) => PromotionPage(
+                                                  openCheckout: true,
+                                                  repository: widget.repository,
+                                                  post: post,
+                                                ),
+                                              ),
+                                            );
+                                            if (mounted) refresh();
+                                          },
+                                          child: const Text('Promote article'),
+                                        ),
+                                    ],
+                                  ),
                                 ],
                               ),
-                            ],
+                            ),
                           ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
+                      ],
+                    ),
+                  ),
+          ),
+        ],
       ),
-    ],
+    ),
   );
 }
 
@@ -280,9 +299,11 @@ class PromotionPage extends StatefulWidget {
     super.key,
     required this.repository,
     required this.post,
+    this.openCheckout = false,
   });
   final Repository repository;
   final Json post;
+  final bool openCheckout;
   @override
   State<PromotionPage> createState() => _PromotionPageState();
 }
@@ -290,57 +311,112 @@ class PromotionPage extends StatefulWidget {
 class _PromotionPageState extends State<PromotionPage> {
   late final PromotionApi promotionApi =
       widget.repository.promotions ?? PromotionApi();
-  late Future<Json> pricing = promotionApi.pricing();
   bool busy = false;
   String? warning;
+  String? checkoutError;
+  Uri? registeredPaymentLink;
+  int? registeredOwner;
+  bool browserOpened = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.openCheckout) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) checkout();
+      });
+    }
+  }
+
   Future<void> checkout() async {
     if (busy) return;
-    setState(() => busy = true);
-    final session = widget.repository.session;
+    setState(() {
+      busy = true;
+      checkoutError = null;
+    });
+    var openingBrowser = false;
     try {
+      final session = widget.repository.session;
       if (session == null || session.expired) {
         throw ApiFailure('Sign in before promoting your article.');
       }
       final owner = session.userId;
-      final token = session.token;
-      final key = 'checkout:$owner:${widget.post['id']}';
-      final previous = await widget.repository.store.cached(key);
-      var identifier = previous?['operation_id'] as String? ?? operationId();
-      if (previous != null) {
-        final purchases = await promotionApi.mine(token);
-        if (purchases.any(
-          (purchase) =>
-              purchase['operation_id'] == identifier &&
-              (purchase['payment_status'] == 'paid' ||
-                  purchase['status'] == 'failed'),
-        )) {
-          identifier = operationId();
-        }
-      }
-      await widget.repository.store.cache(key, {'operation_id': identifier});
-      final url = await promotionApi.checkout(
-        articleId: widget.post['id'] as int,
-        token: token,
-        operationId: identifier,
-      );
-      if (session.userId != owner) {
-        throw ApiFailure('Your account changed. Open the promotion again.');
-      }
-      if (!await launchUrl(
-        Uri.parse(url),
-        mode: LaunchMode.externalApplication,
-      )) {
-        throw ApiFailure(
-          'Could not open Stripe Checkout. Retry to open the same payment session.',
+      {
+        registeredPaymentLink = null;
+        final key = 'promotion-request:$owner:${widget.post['id']}';
+        final saved = await widget.repository.store.cached(key);
+        final identifier = saved?['operation_id'] as String? ?? operationId();
+        await widget.repository.store.cache(key, {'operation_id': identifier});
+        final queueKey = 'promotion-outbox:$owner';
+        final queue =
+            await widget.repository.store.cached(queueKey) ??
+            <String, dynamic>{};
+        queue['${widget.post['id']}'] = identifier;
+        await widget.repository.store.cache(queueKey, queue);
+        registeredPaymentLink = promotionApi.paymentLink(
+          articleId: widget.post['id'] as int,
+          ownerId: owner ?? 0,
         );
+        registeredOwner = owner;
+        if (!browserOpened) {
+          openingBrowser = true;
+          browserOpened = await launchUrl(
+            registeredPaymentLink!,
+            mode: LaunchMode.externalApplication,
+          );
+          openingBrowser = false;
+        }
+        final result = await promotionApi.requestReview(
+          articleId: widget.post['id'] as int,
+          token: session.token,
+          operationId: identifier,
+        );
+        if (!mounted || session.userId != owner) return;
+        final remaining =
+            await widget.repository.store.cached(queueKey) ??
+            <String, dynamic>{};
+        remaining.remove('${widget.post['id']}');
+        await widget.repository.store.cache(queueKey, remaining);
+        final status = result['data']?['status'];
+        if (status != 'pending') {
+          await widget.repository.store.cache(key, {
+            'operation_id': operationId(),
+          });
+          throw ApiFailure(
+            'This request has already been reviewed. Check My articles.',
+          );
+        }
+        setState(
+          () => warning = 'Under review · Your request is in the administrator inbox. Payment and article eligibility will be checked manually.',
+        );
+        registeredPaymentLink = promotionApi.paymentLink(
+          articleId: widget.post['id'] as int,
+          ownerId: session.userId ?? 0,
+        );
+        registeredOwner = owner;
       }
+      openingBrowser = true;
+      if (!browserOpened &&
+          !await launchUrl(
+            registeredPaymentLink!,
+            mode: LaunchMode.externalApplication,
+          )) {
+        throw ApiFailure('Could not open Stripe. Please try again.');
+      }
+      browserOpened = true;
       if (mounted) {
         setState(
-          () => warning = 'Complete payment in Stripe, then return to the app. Only a payment confirmed by Stripe sends your article and account to administrators for review.',
+          () => warning = 'Under review · Your request has been sent to the administrator. Complete payment in Stripe and keep your receipt. The administrator will verify the payment and article before approving.',
         );
       }
     } catch (e) {
-      if (mounted) message(context, e);
+      if (mounted) {
+        setState(
+          () => checkoutError = openingBrowser
+              ? 'The browser could not open. Your request is saved locally; copy the payment link below. $e'
+              : 'Your request is saved on this device and will retry when the app reconnects. The administrator has not received it yet. If you paid, do not pay again. $e',
+        );
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -349,86 +425,52 @@ class _PromotionPageState extends State<PromotionPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Promote your article')),
-    body: FutureBuilder<Json>(
-      future: pricing,
-      builder: (context, snapshot) => ListView(
-        padding: const EdgeInsets.all(24),
-        children: [
-          Text(
-            '${widget.post['title']}',
-            style: Theme.of(context).textTheme.headlineSmall,
+    body: ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        Text(
+          '${widget.post['title']}',
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
+        const SizedBox(height: 16),
+        const Text('Copy this article link for the Stripe payment form:'),
+        ArticleLink(repository: widget.repository, article: widget.post),
+        const SizedBox(height: 16),
+        Text(
+          'USD 5.00 · 7 days',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const Notice(
+          'Continue to send this article to the administrator for review and open Stripe for payment. Your request stays Under review until the administrator checks the article and payment. Confirm the final amount in Stripe.',
+        ),
+        FilledButton(
+          onPressed: busy ? null : checkout,
+          child: Text(busy ? 'Opening secure checkout…' : 'Continue to Stripe'),
+        ),
+        const Notice(
+          'Already paid? Do not pay again. Keep your receipt while your promotion is reviewed.',
+        ),
+        if (checkoutError != null)
+          Notice(checkoutError!, icon: Icons.error_outline),
+        if (registeredPaymentLink != null &&
+            registeredOwner == widget.repository.session?.userId)
+          OutlinedButton.icon(
+            onPressed: () async {
+              await Clipboard.setData(
+                ClipboardData(text: registeredPaymentLink.toString()),
+              );
+              if (context.mounted) {
+                message(
+                  context,
+                  'Payment link copied. Open it in your browser.',
+                );
+              }
+            },
+            icon: const Icon(Icons.copy),
+            label: const Text('Copy Stripe payment link'),
           ),
-          if (snapshot.connectionState != ConnectionState.done)
-            const LinearProgressIndicator(),
-          if (snapshot.hasError) Notice('${snapshot.error}'),
-          if (snapshot.data?['data'] case final Map price) ...[
-            Text(
-              '${(price['currency'] as String).toUpperCase()} ${(price['amount_cents'] / 100).toStringAsFixed(2)} · ${price['days']} days',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const Notice(
-              'One-time payment, not a subscription. After payment, the newsroom must approve your article before its Sponsored placement begins. No card details are stored by this app.',
-            ),
-            FilledButton(
-              onPressed:
-                  busy ||
-                      price['available'] != true ||
-                      price['review_enabled'] != true
-                  ? null
-                  : checkout,
-              child: Text(
-                busy ? 'Opening secure checkout…' : 'Continue to Stripe',
-              ),
-            ),
-            if (price['available'] != true)
-              const Notice(
-                'Promotion payments are not configured on the app service yet.',
-              ),
-            if (price['available'] == true && price['review_enabled'] != true)
-              const Notice(
-                'The app service must confirm that payment review is enabled before Checkout can start.',
-              ),
-            TextButton(
-              onPressed: busy
-                  ? null
-                  : () async {
-                      final approved = await showDialog<bool>(
-                        context: context,
-                        builder: (context) => AlertDialog(
-                          title: const Text('Start a separate checkout?'),
-                          content: const Text(
-                            'First check My articles for an active promotion. Starting again can create another payment. Use only after an expired or completed checkout.',
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(context, false),
-                              child: const Text('Cancel'),
-                            ),
-                            TextButton(
-                              onPressed: () => Navigator.pop(context, true),
-                              child: const Text('Start new'),
-                            ),
-                          ],
-                        ),
-                      );
-                      if (approved != true || !mounted) return;
-                      final owner = widget.repository.session?.userId;
-                      await widget.repository.store.cache(
-                        'checkout:$owner:${widget.post['id']}',
-                        {'operation_id': operationId()},
-                      );
-                      if (mounted) {
-                        setState(
-                          () => warning = 'A new checkout is ready. Continue to Stripe when you are ready.',
-                        );
-                      }
-                    },
-              child: const Text('Previous checkout expired or completed?'),
-            ),
-          ],
-          if (warning != null) Notice(warning!),
-        ],
-      ),
+        if (warning != null) Notice(warning!),
+      ],
     ),
   );
 }

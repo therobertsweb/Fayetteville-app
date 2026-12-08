@@ -1,0 +1,66 @@
+PROMOCIONES CON REVISION MANUAL — 20 noviembre 2026
+
+Este paquete actualiza el servicio de la APP. No modifica la app web,
+no realiza cobros y no cambia claves ni configuracion de Stripe.
+
+Flujo:
+1. La nueva app registra el articulo seleccionado por el cliente.
+2. La solicitud queda pending (Under review / Bajo revision), con pago sin verificar.
+3. La bandeja del administrador recibe el cliente y el articulo; la app obtiene
+   el aviso al sincronizar las notificaciones. No es un banner del sistema.
+4. El cliente paga mediante el Payment Link existente. Stripe gestiona sus avisos.
+5. El administrador revisa el articulo y comprueba el pago en Stripe.
+6. Al aprobar en la app confirma expresamente ambas revisiones. La promocion
+   se activa en la app; el administrador puede actualizar la web manualmente.
+Reintentos de la misma solicitud no duplican solicitudes ni avisos.
+
+INSTALACION (Python 3.10 o posterior)
+Sube y descomprime este ZIP. Usa la ruta real del app.py del servicio.
+La instalacion systemd documentada del proyecto utiliza:
+/opt/people-voice-podcasts/podcast_service/app.py
+
+Primero comprueba compatibilidad, sin modificar nada:
+python3 install.py /opt/people-voice-podcasts/podcast_service/app.py
+
+Si indica Compatible service, aplica:
+sudo python3 install.py /opt/people-voice-podcasts/podcast_service/app.py --apply
+sudo systemctl restart people-voice-podcasts
+sudo systemctl status people-voice-podcasts --no-pager
+
+Si usas Docker, aplica el instalador al app.py DEL DIRECTORIO FUENTE,
+no a una copia efimera dentro del contenedor. Luego desde tu compose:
+docker compose up -d --build podcasts
+Conserva el volumen y los archivos de entorno existentes.
+
+El instalador crea app.py.backup-FECHA antes de reemplazar el archivo.
+Si no reconoce la version, se detiene sin modificar nada. En ese caso
+necesitamos adaptar el parche al app.py actual, sin archivos .env ni secretos.
+No reemplaces todo tu servicio por otra version para forzar la instalacion.
+
+VERIFICACION
+curl -i -X POST https://podcasts.fayettevillethepeoplevoice.com/promotions/requests \
+  -H 'Content-Type: application/json' \
+  -d '{"article_id":1,"operation_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'
+Sin sesion debe responder 401, nunca crear una solicitud. Un 404 indica que
+la ruta no esta instalada; un 502 indica que debes revisar el servicio.
+Despues, con la NUEVA app: solicita promocion de un articulo tuyo; confirma
+Bajo revision y el aviso en la cuenta admin. No hace falta pagar para probar
+la solicitud. No apruebes sin haber verificado realmente el pago.
+
+REVERSION
+Restaura la copia app.py.backup-FECHA sobre app.py y reinicia/reconstruye el
+servicio. No borres la base de datos. La copia conserva todas las solicitudes.
+
+IMPORTANTE
+La compilacion 17 de TestFlight NO contiene este nuevo flujo. Es necesario
+publicar e instalar la siguiente compilacion de la app tras actualizar el servidor.
+Este ZIP no configura correos ni notificaciones de Stripe.
+
+VALIDACION LOCAL
+Instalador comprobado contra la copia de referencia del servicio de octubre.
+12 pruebas del servicio aprobadas, incluida solicitud antes del pago,
+deduplicacion, aviso admin, bloqueo de aprobacion sin verificacion y
+conflictos de version. La prueba antigua de automatizacion Payment Links
+no aplica a esa copia de referencia y no se cuenta entre las 12.
+12 pruebas Flutter de promociones y revision aprobadas.
+La version desplegada en tu servidor no ha sido inspeccionada.

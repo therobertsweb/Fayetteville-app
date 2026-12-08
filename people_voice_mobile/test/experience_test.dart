@@ -30,6 +30,40 @@ void main() {
   });
 
   test(
+    'app promotions load independently of website featured articles',
+    () async {
+      var websiteCalls = 0;
+      final api = Api(
+        client: MockClient((_) async {
+          websiteCalls++;
+          return http.Response('unavailable', 503);
+        }),
+      );
+      final promotions = PromotionApi(
+        client: MockClient((request) async {
+          expect(request.url.path, '/promotions/featured');
+          return http.Response(jsonEncode({'data': []}), 200);
+        }),
+      );
+      await store.cache('/posts/featured', {
+        'data': [
+          {'id': 99, 'title': 'Web only'},
+        ],
+      });
+      final result = await Repository(
+        api,
+        store,
+        promotions: promotions,
+      ).feed('/posts/featured');
+      expect(result.body['data'], isEmpty);
+      expect(websiteCalls, 1);
+      expect(result.warning, contains('Website promotions'));
+      promotions.client.close();
+      api.client.close();
+    },
+  );
+
+  test(
     'preferences survive offline, sync on retry, and stay account scoped',
     () async {
       bool online = false;
@@ -117,6 +151,31 @@ void main() {
           token: 'token',
           operationId: 'fixed-checkout-operation',
         ),
+        throwsA(isA<ApiFailure>()),
+      );
+      api.client.close();
+    },
+  );
+
+  test(
+    'payment link works without an API and identifies article and owner',
+    () {
+      final api = PromotionApi(
+        client: MockClient((_) async {
+          fail('Payment link must not call the server');
+        }),
+      );
+      final uri = api.paymentLink(articleId: 42, ownerId: 7);
+      expect(
+        uri.origin + uri.path,
+        'https://buy.stripe.com/6oUdRa5lB2qAgXQ8qq5sA03',
+      );
+      expect(
+        uri.queryParameters['client_reference_id'],
+        'tpv_article_42_user_7',
+      );
+      expect(
+        () => api.paymentLink(articleId: 0, ownerId: 7),
         throwsA(isA<ApiFailure>()),
       );
       api.client.close();
@@ -296,11 +355,16 @@ void main() {
               find.widgetWithText(FilledButton, 'Continue to Stripe'),
             )
             .onPressed,
-        isNull,
-        reason: 'A server without paid review must not start another charge.',
+        isNotNull,
+        reason: 'Payment Links must not depend on the checkout API.',
       );
       expect(requests.where((r) => r.startsWith('POST')), isEmpty);
-      expect(promotionRequests, contains('GET /promotions/pricing'));
+      expect(
+        promotionRequests.where(
+          (r) => r.contains('/pricing') || r.contains('/checkout'),
+        ),
+        isEmpty,
+      );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       api.client.close();

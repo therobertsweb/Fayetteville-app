@@ -133,6 +133,8 @@ void main() {
           }
           expect(request.url.path, '/promotions/admin/51/decision');
           writes.add(jsonDecode(request.body) as Map<String, dynamic>);
+          expect(writes.last['payment_verified'], isTrue);
+          expect(writes.last.containsKey('payment_confirmed'), isFalse);
           return http.Response('{"data":{"status":"approved"}}', 200);
         }),
       );

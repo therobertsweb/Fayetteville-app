@@ -11,6 +11,8 @@ import '../data/notifications.dart';
 import '../data/podcasts.dart';
 import '../data/repository.dart';
 import 'brand.dart';
+import 'admin.dart';
+import 'trends.dart';
 import 'community.dart';
 import 'contact.dart';
 import 'drafts.dart';
@@ -62,7 +64,15 @@ class Notice extends StatelessWidget {
                 Icon(icon, size: 20, color: colors.primary),
                 const SizedBox(width: 8),
               ],
-              Expanded(child: Text(text)),
+              Expanded(
+                child: Text(
+                  text,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurface,
+                    decoration: TextDecoration.none,
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -1072,9 +1082,13 @@ class AdvertisePage extends StatelessWidget {
                     context,
                     MaterialPageRoute<void>(
                       builder: (_) => signedIn
-                          ? MyArticlesPage(
-                              repository: repository,
-                              session: session,
+                          ? Scaffold(
+                              appBar: AppBar(title: const Text('My articles')),
+                              body: MyArticlesPage(
+                                repository: repository,
+                                session: session,
+                                showServer: true,
+                              ),
                             )
                           : AccountPage(session: session),
                     ),
@@ -1153,6 +1167,29 @@ class MoreMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final entries = <(String, IconData, Widget, int)>[
       (
+        'Administration',
+        Icons.admin_panel_settings_outlined,
+        AdminPage(
+          gateway: EditorialGateway(repository.api, session),
+          store: repository.store,
+        ),
+        -1,
+      ),
+      (
+        'Popular articles',
+        Icons.trending_up,
+        Scaffold(
+          appBar: AppBar(title: const Text('Popular articles')),
+          body: SafeArea(
+            child: TrendsPage(
+              gateway: EditorialGateway(repository.api, session),
+              repository: repository,
+            ),
+          ),
+        ),
+        -2,
+      ),
+      (
         'Categories',
         Icons.grid_view_outlined,
         CategoriesPage(repository: repository),
@@ -1201,7 +1238,7 @@ class MoreMenu extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: () {
               final select = onSelect;
-              if (select != null) {
+              if (select != null && entry.$4 >= 0) {
                 select(entry.$4);
               } else {
                 Navigator.push(

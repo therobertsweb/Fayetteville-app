@@ -7,6 +7,7 @@ import '../data/local_store.dart';
 import '../data/repository.dart';
 import 'home.dart' show CategoryArticlesPage, Notice;
 import 'reader.dart';
+import 'promotion_carousel.dart';
 
 const newsAccent = Color(0xffff2d60);
 
@@ -471,13 +472,12 @@ class _IphoneFeedState extends State<IphoneFeed> {
                             'No promoted stories this week. Put your published article in the spotlight.',
                           ),
                         ),
-                      for (final post in sponsored)
-                        IphoneStory(
-                          key: ValueKey('promoted-${post['id']}'),
-                          post: post,
+                      if (sponsored.isNotEmpty)
+                        PromotionCarousel(
+                          posts: sponsored,
                           repository: widget.repository,
-                          sponsored: true,
                         ),
+                      const SizedBox(height: 12),
                       FilledButton.icon(
                         onPressed: widget.onAdvertise,
                         icon: const Icon(CupertinoIcons.speaker_2, size: 18),

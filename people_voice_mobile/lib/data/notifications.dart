@@ -77,6 +77,50 @@ class NotificationInbox extends ChangeNotifier {
       if (_disposed || generation != _generation || account != owner) return;
       if (!gateway.enabled || gateway.session.expired) return;
       final token = gateway.session.token;
+      if (promotions != null) {
+        try {
+          final queueKey = 'promotion-outbox:$account';
+          final queue = await store.cached(queueKey) ?? <String, dynamic>{};
+          for (final entry in queue.entries.toList()) {
+            await promotions!.requestReview(
+              articleId: int.parse(entry.key),
+              token: token,
+              operationId: entry.value as String,
+            );
+            final remaining =
+                await store.cached(queueKey) ?? <String, dynamic>{};
+            remaining.remove(entry.key);
+            await store.cache(queueKey, remaining);
+          }
+          final mine = await promotions!.mine(token);
+          if (_disposed || generation != _generation || account != owner) {
+            return;
+          }
+          await store.mergeNotifications(account, [
+            for (final row in mine)
+              if (row['status'] == 'approved' || row['status'] == 'rejected')
+                {
+                  'id': 'promotion-decision:${row['id']}:${row['status']}',
+                  'kind': 'promotion_decision',
+                  'article_id': row['article']?['id'],
+                  'title': row['status'] == 'approved'
+                      ? 'Promotion approved'
+                      : 'Promotion declined',
+                  'message':
+                      '${row['article']?['title']} · ${row['status'] == 'approved' ? 'Your article qualifies and is now promoted in the app.' : row['decision_reason'] ?? 'Contact the administrator for details.'}',
+                  'created':
+                      row['decided_at'] ??
+                      row['starts_at'] ??
+                      row['created_at'] ??
+                      DateTime.now().toUtc().toIso8601String(),
+                  'read': false,
+                },
+          ]);
+          await reload();
+        } catch (e) {
+          if (!_disposed && generation == _generation) error = '$e';
+        }
+      }
       final access = await gateway.capabilities();
       if (generation != _generation || _disposed) return;
       if (access.role == 'admin') {

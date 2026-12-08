@@ -6,6 +6,7 @@ import '../data/repository.dart';
 import '../data/promotions.dart';
 import 'home.dart' show Notice, message;
 import 'reader.dart';
+import 'article_link.dart';
 import 'responsive.dart';
 
 /// Review of paid promotion requests. The server remains the authority for
@@ -99,8 +100,8 @@ class _PromotionReviewPageState extends State<PromotionReviewPage> {
             const SizedBox(height: 12),
             Text(
               decision == 'approve'
-                  ? 'The paid article will appear in Stories promoted this week after the server confirms this decision.'
-                  : 'The paid request will not appear. The newsroom must handle the refund or other remedy according to its policy.',
+                  ? 'By approving, you confirm that you reviewed the article and verified receipt of its payment in Stripe. Approval applies in the app; update the website manually.'
+                  : 'The request will not appear. If the customer paid, review any refund manually in Stripe.',
             ),
             if (decision == 'reject') ...[
               const SizedBox(height: 12),
@@ -144,6 +145,7 @@ class _PromotionReviewPageState extends State<PromotionReviewPage> {
         decision: decision,
         version: request['version'] as int,
         reason: decision == 'reject' ? explanation : null,
+        paymentVerified: decision == 'approve',
       );
       if (mounted) {
         message(
@@ -166,7 +168,7 @@ class _PromotionReviewPageState extends State<PromotionReviewPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('Paid promotions'),
+      title: const Text('Promotion requests'),
       actions: [
         IconButton(
           tooltip: 'Refresh paid promotions',
@@ -186,12 +188,12 @@ class _PromotionReviewPageState extends State<PromotionReviewPage> {
             ),
             const SizedBox(height: 8),
             const Text(
-              'Only payments confirmed by the server are listed here. Review the article before approving its placement.',
+              'Customers have requested promotion of these articles. Review each article and verify its payment in Stripe before approving.',
             ),
             if (loading || deciding) const LinearProgressIndicator(),
             if (error != null) Notice(error!),
             if (!loading && error == null && requests.isEmpty)
-              const Notice('There are no paid promotions awaiting review.'),
+              const Notice('There are no promotion requests awaiting review.'),
             for (final request in requests)
               Card(
                 child: Padding(
@@ -210,7 +212,11 @@ class _PromotionReviewPageState extends State<PromotionReviewPage> {
                       if (request['user']['email'] is String)
                         SelectableText('${request['user']['email']}'),
                       Text(
-                        'Article #${request['article']['id']} · Payment confirmed',
+                        'Article #${request['article']['id']} · ${request['payment_status'] == 'paid' ? 'Payment confirmed' : 'Under review · verify payment in Stripe'}',
+                      ),
+                      ArticleLink(
+                        repository: widget.repository,
+                        article: request['article'] as Json,
                       ),
                       if (request['paid_at'] is String)
                         Text('Paid ${request['paid_at']}'),
