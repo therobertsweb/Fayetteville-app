@@ -16,6 +16,17 @@ import 'news_tips.dart';
 import 'home.dart' show ArticleTile, Notice, message;
 import 'responsive.dart';
 
+String _eventDate(BuildContext context, Json row) {
+  final date = DateTime.tryParse('${row['starts_at']}')?.toLocal();
+  if (date == null) return 'Date to be announced';
+  final localizations = MaterialLocalizations.of(context);
+  final time = localizations.formatTimeOfDay(
+    TimeOfDay.fromDateTime(date),
+    alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+  );
+  return '${localizations.formatMediumDate(date)} · $time';
+}
+
 class CommunityHub extends StatefulWidget {
   const CommunityHub({super.key, required this.repository});
   final Repository repository;
@@ -220,32 +231,46 @@ class _CommunityHubState extends State<CommunityHub> {
                 ),
               if (all.isNotEmpty && matches.isEmpty)
                 const Notice('No listings match your search.'),
-              for (final row in matches)
-                Card(
-                  child: ListTile(
-                    leading: Icon(
-                      events ? Icons.event_outlined : Icons.storefront_outlined,
-                      color: Brand.red,
-                    ),
-                    title: Text('${row[events ? 'title' : 'name'] ?? ''}'),
-                    subtitle: Text(
-                      events
-                          ? '${row['location'] ?? 'Location not provided'}\n${row['starts_at'] ?? ''}'
-                          : '${row['category'] ?? ''}',
-                    ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute<void>(
-                        builder: (_) => CommunityDetails(
-                          item: row,
-                          event: events,
-                          repository: widget.repository,
+              ArticleColumns(
+                children: [
+                  for (final row in matches)
+                    Card(
+                      margin: EdgeInsets.zero,
+                      clipBehavior: Clip.antiAlias,
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 12,
+                        ),
+                        titleAlignment: ListTileTitleAlignment.top,
+                        isThreeLine: events,
+                        leading: Icon(
+                          events
+                              ? Icons.event_outlined
+                              : Icons.storefront_outlined,
+                          color: Brand.red,
+                        ),
+                        title: Text('${row[events ? 'title' : 'name'] ?? ''}'),
+                        subtitle: Text(
+                          events
+                              ? '${row['location'] ?? 'Location not provided'}\n${_eventDate(context, row)}'
+                              : '${row['category'] ?? ''}',
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => CommunityDetails(
+                              item: row,
+                              event: events,
+                              repository: widget.repository,
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ),
+                ],
+              ),
             ],
           );
         },
@@ -279,8 +304,13 @@ class _CommunityHubState extends State<CommunityHub> {
             children: [
               if (result.warning != null) Notice(result.warning!),
               if (rows.isEmpty) const Notice('No related articles available.'),
-              for (final row in rows)
-                ArticleTile(post: row, repository: widget.repository),
+              ArticleColumns(
+                children: [
+                  for (final row in rows)
+                    ArticleTile(post: row, repository: widget.repository),
+                ],
+              ),
+              const SizedBox(height: 16),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [

@@ -48,7 +48,7 @@ void main() {
     expect(third.top, first.top);
     expect(third.left, closeTo(second.right + 16, .01));
     expect(fourth.left, first.left);
-    expect(fourth.top, first.bottom);
+    expect(fourth.top, first.bottom + 16);
     await tester.tap(find.byKey(const ValueKey('card-4')));
     expect(taps, 1);
     // Resizing back to a phone keeps all visible cards in reading order.
@@ -56,12 +56,12 @@ void main() {
     await tester.pump();
     final mobileSecond = tester.getRect(find.byKey(const ValueKey('card-2')));
     expect(mobileSecond.left, 0);
-    expect(mobileSecond.top, 220);
+    expect(mobileSecond.top, 236);
     expect(mobileSecond.width, 390);
     hidden.value = false;
     await tester.pump();
     expect(find.byKey(const ValueKey('card-1')), findsOneWidget);
-    expect(tester.getTopLeft(find.byKey(const ValueKey('card-2'))).dy, 400);
+    expect(tester.getTopLeft(find.byKey(const ValueKey('card-2'))).dy, 432);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     hidden.dispose();

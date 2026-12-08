@@ -984,15 +984,21 @@ class _LibraryPageState extends State<LibraryPage> {
                   }
                   return RefreshIndicator(
                     onRefresh: () async => reload(),
-                    child: ListView.separated(
+                    child: ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.all(16),
-                      itemCount: rows.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 16),
-                      itemBuilder: (context, index) => ArticleTile(
-                        key: ValueKey('saved-${_postId(rows[index])}'),
-                        post: rows[index],
-                        repository: widget.repository,
-                      ),
+                      children: [
+                        ArticleColumns(
+                          children: [
+                            for (final post in rows)
+                              ArticleTile(
+                                key: ValueKey('saved-${_postId(post)}'),
+                                post: post,
+                                repository: widget.repository,
+                              ),
+                          ],
+                        ),
+                      ],
                     ),
                   );
                 },
@@ -1023,15 +1029,21 @@ class _LibraryPageState extends State<LibraryPage> {
                   }
                   return RefreshIndicator(
                     onRefresh: () async => reload(),
-                    child: ListView.separated(
+                    child: ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.all(16),
-                      itemCount: rows.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 16),
-                      itemBuilder: (context, index) => ArticleTile(
-                        key: ValueKey('favorite-${rows[index]['id']}'),
-                        post: rows[index],
-                        repository: widget.repository,
-                      ),
+                      children: [
+                        ArticleColumns(
+                          children: [
+                            for (final post in rows)
+                              ArticleTile(
+                                key: ValueKey('favorite-${_postId(post)}'),
+                                post: post,
+                                repository: widget.repository,
+                              ),
+                          ],
+                        ),
+                      ],
                     ),
                   );
                 },
