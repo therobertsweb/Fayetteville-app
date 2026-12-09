@@ -10,6 +10,7 @@ import 'package:people_voice/data/local_store.dart';
 import 'package:people_voice/data/repository.dart';
 import 'package:people_voice/data/promotions.dart';
 import 'package:people_voice/ui/promotion_review.dart';
+import 'package:people_voice/ui/promotion_management.dart';
 
 class _UnusedStore extends Fake implements LocalStore {}
 
@@ -162,6 +163,74 @@ void main() {
       await tester.pumpAndSettle();
       expect(writes.single['decision'], 'approve');
       expect(writes.single['version'], 3);
+      expect(tester.takeException(), isNull);
+      api.client.close();
+      promotionApi.client.close();
+    },
+  );
+
+  testWidgets(
+    'admin can remove an active promotion without deleting its article',
+    (tester) async {
+      final writes = <Map<String, dynamic>>[];
+      var active = true;
+      final api = Api(
+        client: MockClient((_) async => http.Response('{}', 200)),
+      );
+      final promotionApi = PromotionApi(
+        client: MockClient((request) async {
+          expect(request.url.host, 'podcasts.fayettevillethepeoplevoice.com');
+          if (request.method == 'GET') {
+            expect(request.url.path, '/promotions/admin/active');
+            return http.Response(
+              jsonEncode({
+                'data': active
+                    ? [
+                        {
+                          ..._request,
+                          'status': 'approved',
+                          'version': 4,
+                          'starts_at': '2026-10-20T18:00:00Z',
+                          'ends_at': '2026-10-27T18:00:00Z',
+                        },
+                      ]
+                    : <Json>[],
+              }),
+              200,
+            );
+          }
+          expect(request.url.path, '/promotions/admin/51/remove');
+          writes.add(jsonDecode(request.body) as Map<String, dynamic>);
+          active = false;
+          return http.Response(
+            '{"data":{"status":"removed","version":5}}',
+            200,
+          );
+        }),
+      );
+      final session = _session(api);
+      final gateway = EditorialGateway(api, session);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PromotionManagementPage(
+            gateway: gateway,
+            repository: Repository(api, _UnusedStore(), session: session),
+            promotionApi: promotionApi,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Community story'), findsOneWidget);
+      await tester.tap(find.text('Remove from promotion'));
+      await tester.pumpAndSettle();
+      expect(find.text('Remove from promotion?'), findsOneWidget);
+      await tester.tap(find.text('Remove').last);
+      await tester.pumpAndSettle();
+      expect(writes.single['version'], 4);
+      expect(
+        find.text('There are no active promoted articles.'),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
       api.client.close();
       promotionApi.client.close();

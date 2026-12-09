@@ -21,4 +21,14 @@ Created December 8, 2026 from the workspace including the Saved and Community ca
 
 ## TestFlight
 
-Upload and processing verification in progress.
+Upload and processing completed successfully.
+
+- App Store Connect app ID: `6822493119`
+- Build ID: `a65add3a-b863-4aff-befc-84570eaa6332`
+- Processing state: `VALID`
+- Version: `1.0.0 (19)`
+- `usesNonExemptEncryption`: `false`
+- Internal beta state: `IN_BETA_TESTING`
+- External beta state: `IN_BETA_TESTING`
+- Internal group `tester 1` includes build 19 and has access to all builds.
+- No external review submission was made.

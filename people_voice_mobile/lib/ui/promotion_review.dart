@@ -7,6 +7,7 @@ import '../data/promotions.dart';
 import 'home.dart' show Notice, message;
 import 'reader.dart';
 import 'article_link.dart';
+import 'promotion_management.dart';
 import 'responsive.dart';
 
 /// Review of paid promotion requests. The server remains the authority for
@@ -170,6 +171,20 @@ class _PromotionReviewPageState extends State<PromotionReviewPage> {
     appBar: AppBar(
       title: const Text('Promotion requests'),
       actions: [
+        IconButton(
+          tooltip: 'Manage active promotions',
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => PromotionManagementPage(
+                gateway: widget.gateway,
+                repository: widget.repository,
+                promotionApi: promotionApi,
+              ),
+            ),
+          ),
+          icon: const Icon(Icons.remove_circle_outline),
+        ),
         IconButton(
           tooltip: 'Refresh paid promotions',
           onPressed: loading || deciding ? null : load,

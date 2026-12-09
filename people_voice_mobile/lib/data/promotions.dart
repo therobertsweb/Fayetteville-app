@@ -157,6 +157,22 @@ class PromotionApi {
     return List<Json>.from(values);
   }
 
+  Future<List<Json>> active(String token) async {
+    final response = await _request('/promotions/admin/active', token: token);
+    final values = response['data'];
+    if (values is! List || values.any((item) => item is! Json)) {
+      throw ApiFailure('The active promotion list is invalid.');
+    }
+    return List<Json>.from(values);
+  }
+
+  Future<Json> remove(int promotionId, String token, {required int version}) =>
+      _request(
+        '/promotions/admin/$promotionId/remove',
+        token: token,
+        body: {'version': version},
+      );
+
   Future<Json> decide(
     int promotionId,
     String token, {

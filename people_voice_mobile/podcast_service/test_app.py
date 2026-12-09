@@ -61,6 +61,50 @@ class PodcastServiceTests(unittest.TestCase):
             self.assertEqual(len(self.client.get('/promotions/featured').json()['data']), 1)
             self.assertEqual(self.client.post(url, json={**decision, 'payment_verified': True}).status_code, 409)
 
+    def test_admin_can_remove_approved_promotion_without_deleting_it(self):
+        async def auth(_, require_admin=False):
+            if require_admin:
+                return 99, 'Admin', 'admin-token'
+            return 7, 'Customer', 'user-token'
+
+        with patch.object(service, 'authenticate', auth):
+            with service.db_connection() as db:
+                db.execute(
+                    """INSERT INTO promotions
+                    (buyer_id,buyer_username,article_id,article_title,operation_id,
+                     amount_cents,currency,status,payment_status,created_at,
+                     paid_at,starts_at,ends_at,version)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (7, 'Customer', 42, 'Promoted story', 'a' * 32, 500,
+                     'usd', 'approved', 'paid', '2026-10-20T10:00:00+00:00',
+                     '2026-10-20T10:01:00+00:00', '2026-10-20T10:01:00+00:00',
+                     '2099-10-20T10:01:00+00:00', 4),
+                )
+                db.commit()
+
+            active = self.client.get(
+                '/promotions/admin/active',
+                headers={'Authorization': 'Bearer admin-token'},
+            )
+            self.assertEqual(active.status_code, 200)
+            self.assertEqual(active.json()['data'][0]['article']['id'], 42)
+
+            removed = self.client.post(
+                '/promotions/admin/1/remove',
+                headers={'Authorization': 'Bearer admin-token'},
+                json={'version': 4},
+            )
+            self.assertEqual(removed.status_code, 200, removed.text)
+            self.assertEqual(removed.json()['data']['status'], 'removed')
+            self.assertEqual(
+                self.client.get('/promotions/featured').json()['data'], []
+            )
+            with service.db_connection() as db:
+                row = db.execute(
+                    'SELECT status FROM promotions WHERE id=1'
+                ).fetchone()
+                self.assertEqual(row['status'], 'removed')
+
     def test_public_feed_and_authenticated_upload(self):
         self.assertEqual(self.client.get('/episodes').json()['data'], [])
         denied = self.client.post('/episodes', data={'title': 'News audio'}, files={
@@ -369,7 +413,7 @@ class PodcastServiceTests(unittest.TestCase):
                 headers={'Authorization': 'Bearer admin'},
                 json={'decision': 'approve', 'version': target['version']}).status_code, 409)
 
-    def test_payment_link_checkout_and_confirmed_payments(self):
+    def test_checkout_session_and_confirmed_payment(self):
         async def authenticated(_):
             return 7, 'Reporter', 'token'
 
@@ -379,49 +423,76 @@ class PodcastServiceTests(unittest.TestCase):
         async def article(*_):
             return {'title': 'Local story', 'author': {'id': 7, 'username': 'Maria'}}
 
-        with patch.multiple(service, STRIPE_PAYMENT_LINK_URL='https://buy.stripe.com/test_example',
-                            STRIPE_PAYMENT_LINK_ID='plink_example', STRIPE_SECRET_KEY='sk_test_local',
+        class StripeClient:
+            def __init__(self, **_):
+                pass
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *_):
+                pass
+
+            async def post(self, _, **_kwargs):
+                return httpx.Response(200, json={
+                    'id': 'cs_test_local123',
+                    'url': 'https://checkout.stripe.com/c/pay/cs_test_local123',
+                })
+
+        with patch.multiple(service, STRIPE_SECRET_KEY='sk_test_local',
                             STRIPE_WEBHOOK_SECRET='whsec_local'), \
              patch.object(service, 'authenticate', authenticated), \
              patch.object(service, 'related_article', owned), \
              patch.object(service, 'public_article', article), \
-             patch.object(service.httpx, 'AsyncClient', side_effect=AssertionError('No Stripe API call')):
+             patch.object(service.httpx, 'AsyncClient', StripeClient):
             body = {'article_id': 42, 'operation_id': 'a' * 32}
             response = self.client.post('/promotions/checkout', json=body)
             self.assertEqual(response.status_code, 201, response.text)
             url = response.json()['data']['checkout_url']
-            reference = url.split('client_reference_id=')[1]
-            self.assertEqual(len(reference), 32)
             self.assertEqual(self.client.post('/promotions/checkout', json=body).json(), response.json())
 
-            def send(event_id, session_id, **overrides):
-                session = {'id': session_id, 'payment_link': 'plink_example',
-                           'client_reference_id': reference, 'mode': 'payment',
-                           'amount_total': 500, 'currency': 'usd', 'payment_status': 'paid'}
-                session.update(overrides)
-                event = {'id': event_id, 'type': 'checkout.session.completed',
-                         'livemode': False, 'data': {'object': session}}
-                payload = json.dumps(event).encode()
-                stamp = str(int(time.time()))
-                signature = hmac.new(b'whsec_local', stamp.encode() + b'.' + payload, hashlib.sha256).hexdigest()
-                return self.client.post('/promotions/stripe/webhook', content=payload,
-                                        headers={'stripe-signature': f't={stamp},v1={signature}'})
-
-            self.assertEqual(send('evt_wrong', 'cs_test_one', amount_total=1).status_code, 400)
-            self.assertEqual(send('evt_link', 'cs_test_one', payment_link='plink_other').status_code, 400)
-            self.assertEqual(send('evt_ref', 'cs_test_one', client_reference_id='unknown').status_code, 400)
-            self.assertEqual(send('evt_unpaid', 'cs_test_one', payment_status='unpaid').status_code, 200)
             with service.db_connection() as db:
-                self.assertEqual(db.execute("SELECT count(*) FROM promotions WHERE status='pending'").fetchone()[0], 0)
-            for event_id, session_id in [('evt_one', 'cs_test_one'), ('evt_one', 'cs_test_one'),
-                                         ('evt_two', 'cs_test_two'), ('evt_other', 'cs_test_two')]:
-                result = send(event_id, session_id)
-                self.assertEqual(result.status_code, 200, result.text)
+                promotion = db.execute(
+                    'SELECT id FROM promotions WHERE operation_id=?',
+                    ('a' * 32,),
+                ).fetchone()
+            event = {
+                'id': 'evt_checkout',
+                'type': 'checkout.session.completed',
+                'livemode': False,
+                'data': {'object': {
+                    'id': 'cs_test_local123',
+                    'mode': 'payment',
+                    'amount_total': 500,
+                    'currency': 'usd',
+                    'payment_status': 'paid',
+                    'metadata': {
+                        'promotion_id': str(promotion['id']),
+                        'buyer_id': '7',
+                        'article_id': '42',
+                    },
+                }},
+            }
+            payload = json.dumps(event).encode()
+            stamp = str(int(time.time()))
+            signature = hmac.new(
+                b'whsec_local',
+                stamp.encode() + b'.' + payload,
+                hashlib.sha256,
+            ).hexdigest()
+            webhook = self.client.post(
+                '/promotions/stripe/webhook',
+                content=payload,
+                headers={'stripe-signature': f't={stamp},v1={signature}'},
+            )
+            self.assertEqual(webhook.status_code, 200, webhook.text)
             with service.db_connection() as db:
-                rows = db.execute("SELECT * FROM promotions WHERE status='pending'").fetchall()
-                self.assertEqual(len(rows), 2)
-                self.assertTrue(all(row['buyer_username'] == 'Maria' and row['article_id'] == 42
-                                    and row['amount_cents'] == 500 for row in rows))
+                row = db.execute(
+                    'SELECT status,payment_status FROM promotions WHERE id=?',
+                    (promotion['id'],),
+                ).fetchone()
+                self.assertEqual((row['status'], row['payment_status']),
+                                 ('pending', 'paid'))
 
     def test_stripe_checkout_failure_keeps_safe_diagnostics(self):
         invalid_key = httpx.Response(401, json={

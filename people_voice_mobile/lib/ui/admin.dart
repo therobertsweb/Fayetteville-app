@@ -415,7 +415,7 @@ class _AdminPageState extends State<AdminPage> {
         title: const Text('Paid promotions'),
         subtitle: Text(
           capabilities.role == 'admin'
-              ? 'Review article eligibility and confirm payment in Stripe before approving.'
+              ? 'Review requests and manage active placements after confirming payment in Stripe.'
               : 'Administrator access is required.',
         ),
         trailing: capabilities.role == 'admin'

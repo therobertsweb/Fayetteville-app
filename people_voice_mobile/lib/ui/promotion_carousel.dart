@@ -25,6 +25,7 @@ class PromotionCarousel extends StatefulWidget {
 class _PromotionCarouselState extends State<PromotionCarousel>
     with WidgetsBindingObserver {
   final controller = PageController();
+  final imageFutures = <String, Future<Uint8List?>>{};
   Timer? timer;
   int page = 0, columns = 1;
   String? layout;
@@ -85,6 +86,11 @@ class _PromotionCarouselState extends State<PromotionCarousel>
         curve: Curves.easeInOutCubic,
       );
     }
+  }
+
+  Future<Uint8List?> imageFor(Json post) {
+    final url = '${post['photo_link'] ?? ''}';
+    return imageFutures.putIfAbsent(url, () => widget.repository.image(url));
   }
 
   @override
@@ -150,6 +156,7 @@ class _PromotionCarouselState extends State<PromotionCarousel>
                                     ? PromotionStoryCard(
                                         post: posts[i],
                                         repository: widget.repository,
+                                        image: imageFor(posts[i]),
                                       )
                                     : const SizedBox.shrink(),
                               ),
@@ -207,9 +214,11 @@ class PromotionStoryCard extends StatelessWidget {
     super.key,
     required this.post,
     required this.repository,
+    required this.image,
   });
   final Json post;
   final Repository repository;
+  final Future<Uint8List?> image;
 
   @override
   Widget build(BuildContext context) {
@@ -280,9 +289,7 @@ class PromotionStoryCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(14),
                         child: SizedBox.expand(
                           child: FutureBuilder<Uint8List?>(
-                            future: repository.image(
-                              '${post['photo_link'] ?? ''}',
-                            ),
+                            future: image,
                             builder: (context, snapshot) =>
                                 snapshot.data == null || snapshot.data!.isEmpty
                                 ? placeholder

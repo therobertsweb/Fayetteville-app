@@ -844,6 +844,10 @@ class PromotionDecisionInput(BaseModel):
     reason: str | None = None
 
 
+class PromotionRemovalInput(BaseModel):
+    version: int
+
+
 @app.post("/promotions/admin/{promotion_id}/decision")
 async def decide_promotion(promotion_id: int, body: PromotionDecisionInput,
                            authorization: str | None = Header(None)):
@@ -881,6 +885,56 @@ async def decide_promotion(promotion_id: int, body: PromotionDecisionInput,
              if status == "approved" else None, promotion_id))
         result = db.execute("SELECT * FROM promotions WHERE id=?",
                             (promotion_id,)).fetchone()
+        db.commit()
+    return {"data": promotion_json(result)}
+
+
+@app.get("/promotions/admin/active")
+async def active_promotions(authorization: str | None = Header(None)):
+    await authenticate(authorization, require_admin=True)
+    now = datetime.now(timezone.utc).isoformat()
+    with closing(db_connection()) as db:
+        rows = db.execute(
+            "SELECT * FROM promotions WHERE status='approved' "
+            "AND payment_status='paid' AND ends_at>? "
+            "ORDER BY starts_at DESC,id DESC",
+            (now,),
+        ).fetchall()
+    return {"data": [promotion_json(row) for row in rows]}
+
+
+@app.post("/promotions/admin/{promotion_id}/remove")
+async def remove_promotion(
+    promotion_id: int,
+    body: PromotionRemovalInput,
+    authorization: str | None = Header(None),
+):
+    admin_id, _, _ = await authenticate(authorization, require_admin=True)
+    now = datetime.now(timezone.utc)
+    with closing(db_connection()) as db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute(
+            "SELECT * FROM promotions WHERE id=?", (promotion_id,)
+        ).fetchone()
+        if row is None:
+            raise HTTPException(404, "Promotion not found.")
+        if row["status"] != "approved" or row["version"] != body.version:
+            raise HTTPException(
+                409, "This promotion changed. Refresh before removing it."
+            )
+        db.execute(
+            """UPDATE promotions SET status='removed',decided_at=?,
+                decided_by=?,decision_reason=?,version=version+1 WHERE id=?""",
+            (
+                now.isoformat(),
+                admin_id,
+                "Removed from the advertising session by an administrator.",
+                promotion_id,
+            ),
+        )
+        result = db.execute(
+            "SELECT * FROM promotions WHERE id=?", (promotion_id,)
+        ).fetchone()
         db.commit()
     return {"data": promotion_json(result)}
 
